@@ -1,65 +1,328 @@
-import Image from "next/image";
+"use client";
+
+import { useState } from "react";
+import { useConversation } from "@elevenlabs/react";
+import type { MessagePayload } from "@elevenlabs/types";
+
+const AGENT_ID = "agent_1501kpq6a845f45ts310xnv7vsvg";
+
+interface Research {
+  company_name: string;
+  industry: string;
+  employee_count: string;
+  headquarters: string;
+  year_founded: string;
+  public_private: string;
+  existing_hr_tech: string;
+  likely_hr_pain_points: string[];
+  summary: string;
+}
+
+type TranscriptMessage = Pick<MessagePayload, "source" | "message">;
+
+interface DimensionScore {
+  score: number;
+  rationale: string;
+  tip: string;
+}
+
+interface Scorecard {
+  scores: Record<string, DimensionScore>;
+  overall_score: number;
+  top_strength: string;
+  top_weakness: string;
+  call_summary: string;
+}
+
+const DIMENSION_LABELS: Record<string, string> = {
+  discovery_depth: "Discovery Depth",
+  research_utilisation: "Research Utilisation",
+  pain_point_articulation: "Pain Point Articulation",
+  value_proposition_clarity: "Value Proposition Clarity",
+  cultural_rapport_intelligence: "Cultural & Rapport Intelligence",
+  objection_handling: "Objection Handling",
+  listening_adaptability: "Listening & Adaptability",
+  next_steps_momentum: "Next Steps & Momentum",
+};
+
+function ScoreBar({ score }: { score: number }) {
+  const pct = (score / 10) * 100;
+  const color = score >= 7 ? "bg-emerald-500" : score >= 5 ? "bg-yellow-500" : "bg-red-500";
+  return (
+    <div className="flex items-center gap-3">
+      <div className="flex-1 h-2 bg-gray-700 rounded-full overflow-hidden">
+        <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
+      </div>
+      <span className="text-sm font-semibold w-8 text-right">{score}/10</span>
+    </div>
+  );
+}
 
 export default function Home() {
+  const [url, setUrl] = useState("");
+  const [research, setResearch] = useState<Research | null>(null);
+  const [researchLoading, setResearchLoading] = useState(false);
+  const [researchError, setResearchError] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState<TranscriptMessage[]>([]);
+  const [scorecard, setScorecard] = useState<Scorecard | null>(null);
+  const [scorecardLoading, setScorecardLoading] = useState(false);
+
+  const conversation = useConversation({
+    onConnect: () => console.log("Connected to Sato-san"),
+    onDisconnect: () => console.log("Call ended"),
+    onMessage: (msg: MessagePayload) => {
+      setTranscript((prev) => [...prev, { source: msg.source, message: msg.message }]);
+    },
+    onError: (err: unknown) => console.error("ElevenLabs error:", err),
+  });
+
+  const isConnected = conversation.status === "connected";
+
+  const doResearch = async () => {
+    if (!url.trim()) return;
+    setResearchLoading(true);
+    setResearch(null);
+    setResearchError(null);
+    setTranscript([]);
+    setScorecard(null);
+    try {
+      const res = await fetch("/api/research", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      if (!res.ok) {
+        const { error } = await res.json();
+        throw new Error(error ?? "Research failed");
+      }
+      setResearch(await res.json());
+    } catch (e) {
+      setResearchError((e as Error).message);
+    }
+    setResearchLoading(false);
+  };
+
+  const startCall = async () => {
+    if (!research) return;
+    await navigator.mediaDevices.getUserMedia({ audio: true });
+    await conversation.startSession({
+      agentId: AGENT_ID,
+      dynamicVariables: {
+        company_name: research.company_name,
+        industry: research.industry,
+        employee_count: research.employee_count,
+        research_summary: research.summary,
+      },
+    });
+  };
+
+  const endCall = async () => {
+    await conversation.endSession();
+    if (!transcript.length || !research) return;
+    setScorecardLoading(true);
+    try {
+      const res = await fetch("/api/score", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transcript, company_name: research.company_name }),
+      });
+      setScorecard(await res.json());
+    } catch (e) {
+      console.error("Scoring failed", e);
+    }
+    setScorecardLoading(false);
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <main className="min-h-screen bg-gray-950 text-gray-100">
+      <div className="max-w-3xl mx-auto px-6 py-10 space-y-10">
+
+        {/* Header */}
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Panalyt Sales Roleplay</h1>
+          <p className="text-gray-400 mt-1 text-sm">
+            Research a company, then pitch Panalyt to Sato-san (Japanese CHRO). Get scored.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+
+        {/* Step 1 — Research */}
+        <section className="space-y-4">
+          <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-500">Step 1 — Company Research</h2>
+          <div className="flex gap-3">
+            <input
+              type="url"
+              placeholder="https://www.rakuten.com"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && !researchLoading && !isConnected && doResearch()}
+              disabled={researchLoading || isConnected}
+              className="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 text-sm placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+            <button
+              onClick={doResearch}
+              disabled={!url.trim() || researchLoading || isConnected}
+              className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded-lg text-sm font-medium transition-colors"
+            >
+              {researchLoading ? "Researching…" : "Research"}
+            </button>
+          </div>
+
+          {researchLoading && (
+            <div className="flex items-center gap-2 text-sm text-gray-400">
+              <span className="inline-block w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+              Searching the web and building your brief…
+            </div>
+          )}
+
+          {researchError && (
+            <div className="bg-red-950 border border-red-800 rounded-lg px-4 py-3 text-sm text-red-300">
+              {researchError}
+            </div>
+          )}
+
+          {research && (
+            <div className="bg-gray-900 border border-gray-800 rounded-xl p-6 space-y-4">
+              <div>
+                <h3 className="text-xl font-semibold">{research.company_name}</h3>
+                <p className="text-gray-400 text-sm mt-0.5">
+                  {research.industry} · {research.employee_count} employees · {research.headquarters}
+                </p>
+                <p className="text-gray-500 text-xs mt-0.5">
+                  Founded {research.year_founded} · {research.public_private}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-1">Likely HR Pain Points</p>
+                <ul className="space-y-1">
+                  {research.likely_hr_pain_points.map((p, i) => (
+                    <li key={i} className="text-sm text-gray-300 flex gap-2">
+                      <span className="text-yellow-500 mt-0.5">•</span>{p}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-1">Existing HR Tech</p>
+                <p className="text-sm text-gray-300">{research.existing_hr_tech}</p>
+              </div>
+
+              <details>
+                <summary className="text-xs font-semibold uppercase tracking-widest text-gray-500 cursor-pointer hover:text-gray-300">
+                  Full Brief
+                </summary>
+                <pre className="mt-3 text-sm text-gray-300 whitespace-pre-wrap leading-relaxed">
+                  {research.summary}
+                </pre>
+              </details>
+            </div>
+          )}
+        </section>
+
+        {/* Step 2 — Voice Call */}
+        {research && (
+          <section className="space-y-4">
+            <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-500">Step 2 — Call with Sato-san</h2>
+
+            {!isConnected ? (
+              <button
+                onClick={startCall}
+                className="flex items-center gap-2 px-6 py-3 bg-emerald-600 hover:bg-emerald-500 rounded-xl text-sm font-semibold transition-colors"
+              >
+                <span>🎙</span> Start Call
+              </button>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center gap-4">
+                  <button
+                    onClick={endCall}
+                    className="flex items-center gap-2 px-6 py-3 bg-red-600 hover:bg-red-500 rounded-xl text-sm font-semibold transition-colors"
+                  >
+                    <span>⏹</span> End Call & Score
+                  </button>
+                  <span className="text-sm text-gray-400">
+                    {conversation.isSpeaking ? "🔊 Sato-san is speaking…" : "🎤 Your turn"}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {transcript.length > 0 && (
+              <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+                <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 px-4 py-3 border-b border-gray-800">
+                  Live Transcript
+                </p>
+                <div className="max-h-72 overflow-y-auto px-4 py-3 space-y-2">
+                  {transcript.map((msg, i) => (
+                    <div key={i} className="text-sm">
+                      <span className={`font-semibold ${msg.source === "ai" ? "text-blue-400" : "text-emerald-400"}`}>
+                        {msg.source === "ai" ? "Sato-san" : "You"}:
+                      </span>{" "}
+                      <span className="text-gray-300">{msg.message}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Step 3 — Scorecard */}
+        {(scorecardLoading || scorecard) && (
+          <section className="space-y-4">
+            <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-500">Step 3 — Scorecard</h2>
+
+            {scorecardLoading && (
+              <div className="flex items-center gap-2 text-sm text-gray-400">
+                <span className="inline-block w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                Analysing your call…
+              </div>
+            )}
+
+            {scorecard && (
+              <div className="space-y-6">
+                {/* Overall */}
+                <div className="bg-gray-900 border border-gray-800 rounded-xl p-6">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-lg font-semibold">Overall Score</h3>
+                    <span className={`text-3xl font-bold ${scorecard.overall_score >= 7 ? "text-emerald-400" : scorecard.overall_score >= 5 ? "text-yellow-400" : "text-red-400"}`}>
+                      {scorecard.overall_score.toFixed(1)}<span className="text-base text-gray-500">/10</span>
+                    </span>
+                  </div>
+                  <p className="text-sm text-gray-300 leading-relaxed">{scorecard.call_summary}</p>
+                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="bg-emerald-950 border border-emerald-900 rounded-lg px-4 py-3">
+                      <p className="text-xs text-emerald-400 font-semibold uppercase tracking-wide mb-1">Top Strength</p>
+                      <p className="text-sm text-gray-200">{scorecard.top_strength}</p>
+                    </div>
+                    <div className="bg-red-950 border border-red-900 rounded-lg px-4 py-3">
+                      <p className="text-xs text-red-400 font-semibold uppercase tracking-wide mb-1">Top Weakness</p>
+                      <p className="text-sm text-gray-200">{scorecard.top_weakness}</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Dimension breakdown */}
+                <div className="bg-gray-900 border border-gray-800 rounded-xl p-6 space-y-5">
+                  <h3 className="text-base font-semibold">Dimension Breakdown</h3>
+                  {Object.entries(scorecard.scores).map(([key, dim]) => (
+                    <div key={key} className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <p className="text-sm font-medium text-gray-200">{DIMENSION_LABELS[key] ?? key}</p>
+                      </div>
+                      <ScoreBar score={dim.score} />
+                      <p className="text-xs text-gray-400">{dim.rationale}</p>
+                      <p className="text-xs text-blue-400 italic">Tip: {dim.tip}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
+      </div>
+    </main>
   );
 }
