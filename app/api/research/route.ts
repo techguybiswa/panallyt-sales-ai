@@ -61,18 +61,25 @@ Return ONLY a valid JSON object matching this exact structure — no markdown, n
 Be factual where information is verifiable. Clearly mark inferred or speculative items with phrasing like "likely" or "appears to."
 `.trim();
 
+const JAPANESE_INSTRUCTION = `
+
+IMPORTANT: Write all narrative text fields in Japanese. This includes: summary_paragraph, all items in recent_strategic_moves, workforce_signals, leadership_changes, likely_hr_pain_points, culture_and_decision_style, and existing_hr_tech. Keep company_name, headquarters, year_founded, public_private, industry, and employee_count in their original form (proper nouns and factual fields do not need translation).
+`.trim();
+
 export async function POST(req: NextRequest) {
-  const { url } = await req.json();
+  const { url, language } = await req.json();
 
   if (!url?.trim()) {
     return NextResponse.json({ error: "Company URL is required" }, { status: 400 });
   }
 
+  const prompt = RESEARCH_PROMPT(url) + (language === "ja" ? "\n\n" + JAPANESE_INSTRUCTION : "");
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const response = await (openai as any).responses.create({
     model: "gpt-4.1",
     tools: [{ type: "web_search_preview" }],
-    input: RESEARCH_PROMPT(url),
+    input: prompt,
   });
 
   const text: string = response.output_text;

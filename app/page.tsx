@@ -95,7 +95,7 @@ export default function Home() {
       const res = await fetch("/api/research", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url, language }),
       });
       if (!res.ok) {
         const { error } = await res.json();
@@ -111,14 +111,19 @@ export default function Home() {
   const startCall = async () => {
     if (!research) return;
     await navigator.mediaDevices.getUserMedia({ audio: true });
+
+    const vars = {
+      company_name: research.company_name,
+      industry: research.industry,
+      employee_count: research.employee_count,
+      research_summary: research.summary,
+    };
+    console.log("[11labs] startSession agentId:", AGENT_IDS[language]);
+    console.log("[11labs] dynamicVariables:", vars);
+
     await conversation.startSession({
       agentId: AGENT_IDS[language],
-      dynamicVariables: {
-        company_name: research.company_name,
-        industry: research.industry,
-        employee_count: research.employee_count,
-        research_summary: research.summary,
-      },
+      dynamicVariables: vars,
     });
   };
 
