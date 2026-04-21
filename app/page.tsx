@@ -4,7 +4,12 @@ import { useState } from "react";
 import { useConversation } from "@elevenlabs/react";
 import type { MessagePayload } from "@elevenlabs/types";
 
-const AGENT_ID = "agent_1501kpq6a845f45ts310xnv7vsvg";
+const AGENT_IDS = {
+  en: "agent_1501kpq6a845f45ts310xnv7vsvg",
+  ja: "agent_2901kpr7bxw9eyzr309cwwgp4dde",
+} as const;
+
+type Language = keyof typeof AGENT_IDS;
 
 interface Research {
   company_name: string;
@@ -60,6 +65,7 @@ function ScoreBar({ score }: { score: number }) {
 
 export default function Home() {
   const [url, setUrl] = useState("");
+  const [language, setLanguage] = useState<Language>("en");
   const [research, setResearch] = useState<Research | null>(null);
   const [researchLoading, setResearchLoading] = useState(false);
   const [researchError, setResearchError] = useState<string | null>(null);
@@ -106,7 +112,7 @@ export default function Home() {
     if (!research) return;
     await navigator.mediaDevices.getUserMedia({ audio: true });
     await conversation.startSession({
-      agentId: AGENT_ID,
+      agentId: AGENT_IDS[language],
       dynamicVariables: {
         company_name: research.company_name,
         industry: research.industry,
@@ -138,11 +144,27 @@ export default function Home() {
       <div className="max-w-3xl mx-auto px-6 py-10 space-y-10">
 
         {/* Header */}
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Panalyt Sales Roleplay</h1>
-          <p className="text-gray-400 mt-1 text-sm">
-            Research a company, then pitch Panalyt to Sato-san (Japanese CHRO). Get scored.
-          </p>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Panalyt Sales Roleplay</h1>
+            <p className="text-gray-400 mt-1 text-sm">
+              Research a company, then pitch Panalyt to Sato-san (Japanese CHRO). Get scored.
+            </p>
+          </div>
+          <div className="flex flex-col items-end gap-1 shrink-0">
+            <label className="text-xs font-semibold uppercase tracking-widest text-gray-500">
+              Call Language
+            </label>
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as Language)}
+              disabled={isConnected}
+              className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+            >
+              <option value="en">🇬🇧 English</option>
+              <option value="ja">🇯🇵 Japanese</option>
+            </select>
+          </div>
         </div>
 
         {/* Step 1 — Research */}
