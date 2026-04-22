@@ -56,6 +56,8 @@ Also compute:
 - **top_strength**: one sentence on the best thing the salesperson did
 - **top_weakness**: one sentence on the single most important thing to fix
 - **call_summary**: 2–3 sentence plain-English summary of how the call went
+- **verdict**: either "leaning_to_buy" or "not_leaning_to_buy" — based on Sato-san's signals during the call (tone softening, asking follow-up questions, requesting next steps, vs. staying cold, deflecting, or raising unresolved blockers)
+- **verdict_reasoning**: 2–4 sentences explaining the verdict. Be specific — cite actual moments from the transcript that support the conclusion. If leaning to buy, what tipped it? If not, what was the decisive blocker?
 
 Return ONLY valid JSON, no markdown, no code fences:
 {
@@ -72,7 +74,9 @@ Return ONLY valid JSON, no markdown, no code fences:
   "overall_score": number,
   "top_strength": "string",
   "top_weakness": "string",
-  "call_summary": "string"
+  "call_summary": "string",
+  "verdict": "leaning_to_buy" | "not_leaning_to_buy",
+  "verdict_reasoning": "string"
 }
 `.trim();
 

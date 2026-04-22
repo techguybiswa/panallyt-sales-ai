@@ -11,6 +11,31 @@ const AGENT_IDS = {
 
 type Language = keyof typeof AGENT_IDS;
 
+type PersonaKey = "understands" | "does_not_understand" | "build_vs_buy" | "not_a_priority";
+
+const PERSONAS: Record<PersonaKey, { label: string; description: string; emoji: string }> = {
+  understands: {
+    emoji: "✅",
+    label: "Understands people analytics",
+    description: "Already bought into the concept — will challenge on ROI, implementation, and fit",
+  },
+  does_not_understand: {
+    emoji: "❓",
+    label: "Doesn't understand people analytics",
+    description: "Sceptical about what it even is — needs education before any pitch lands",
+  },
+  build_vs_buy: {
+    emoji: "🏗️",
+    label: "Considering building in-house",
+    description: "Has an engineering team and thinks they can build it — confused about buy vs. build",
+  },
+  not_a_priority: {
+    emoji: "🚫",
+    label: "Not a priority right now",
+    description: "Budget frozen, other fires burning — HR tech investment is on the back burner",
+  },
+};
+
 interface Research {
   company_name: string;
   industry: string;
@@ -37,6 +62,8 @@ interface Scorecard {
   top_strength: string;
   top_weakness: string;
   call_summary: string;
+  verdict: "leaning_to_buy" | "not_leaning_to_buy";
+  verdict_reasoning: string;
 }
 
 const DIMENSION_LABELS: Record<string, string> = {
@@ -66,6 +93,7 @@ function ScoreBar({ score }: { score: number }) {
 export default function Home() {
   const [url, setUrl] = useState("");
   const [language, setLanguage] = useState<Language>("en");
+  const [persona, setPersona] = useState<PersonaKey>("understands");
   const [research, setResearch] = useState<Research | null>(null);
   const [researchLoading, setResearchLoading] = useState(false);
   const [researchError, setResearchError] = useState<string | null>(null);
@@ -117,6 +145,7 @@ export default function Home() {
       industry: research.industry,
       employee_count: research.employee_count,
       research_summary: research.summary,
+      sato_persona: persona,
     };
     console.log("[11labs] startSession agentId:", AGENT_IDS[language]);
     console.log("[11labs] dynamicVariables:", vars);
@@ -177,7 +206,7 @@ export default function Home() {
           <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-500">Step 1 — Company Research</h2>
           <div className="flex gap-3">
             <input
-              type="url"
+              type="text"
               placeholder="https://www.rakuten.com"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
@@ -252,6 +281,30 @@ export default function Home() {
           <section className="space-y-4">
             <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-500">Step 2 — Call with Sato-san</h2>
 
+            {/* Persona selector */}
+            {!isConnected && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-widest text-gray-500">Sato-san&apos;s Mindset</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {(Object.entries(PERSONAS) as [PersonaKey, typeof PERSONAS[PersonaKey]][]).map(([key, p]) => (
+                    <button
+                      key={key}
+                      onClick={() => setPersona(key)}
+                      className={`text-left px-4 py-3 rounded-xl border text-sm transition-colors ${
+                        persona === key
+                          ? "border-blue-500 bg-blue-950 text-white"
+                          : "border-gray-700 bg-gray-900 text-gray-400 hover:border-gray-500"
+                      }`}
+                    >
+                      <span className="mr-2">{p.emoji}</span>
+                      <span className="font-medium text-gray-200">{p.label}</span>
+                      <p className="text-xs text-gray-500 mt-1 ml-6">{p.description}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {!isConnected ? (
               <button
                 onClick={startCall}
@@ -309,6 +362,28 @@ export default function Home() {
 
             {scorecard && (
               <div className="space-y-6">
+
+                {/* Verdict */}
+                <div className={`rounded-xl p-6 border ${
+                  scorecard.verdict === "leaning_to_buy"
+                    ? "bg-emerald-950 border-emerald-700"
+                    : "bg-red-950 border-red-700"
+                }`}>
+                  <div className="flex items-center gap-3 mb-3">
+                    <span className="text-3xl">
+                      {scorecard.verdict === "leaning_to_buy" ? "🟢" : "🔴"}
+                    </span>
+                    <h3 className={`text-xl font-bold ${
+                      scorecard.verdict === "leaning_to_buy" ? "text-emerald-300" : "text-red-300"
+                    }`}>
+                      {scorecard.verdict === "leaning_to_buy"
+                        ? "Sato-san is leaning to buy"
+                        : "Sato-san is not leaning to buy"}
+                    </h3>
+                  </div>
+                  <p className="text-sm text-gray-300 leading-relaxed">{scorecard.verdict_reasoning}</p>
+                </div>
+
                 {/* Overall */}
                 <div className="bg-gray-900 border border-gray-800 rounded-xl p-6">
                   <div className="flex items-center justify-between mb-3">
